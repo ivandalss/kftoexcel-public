@@ -1,0 +1,10 @@
+# Instalación: pip install -r requirements.txt && pip install -e .
+opencv-python
+numpy
+pandas
+openpyxl
+pydantic>=2
+pydantic-settings>=2
+typer>=0.9
+pytest>=7
+poethepoet>=0.24

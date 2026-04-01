@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "market-tool"
+version = "0.1.0"
+description = "CLI: extraer curvas desde imágenes de gráficos → JSON → Excel → análisis (stubs extensibles)."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "opencv-python",
+    "numpy",
+    "pandas",
+    "openpyxl",
+    "pydantic>=2",
+    "pydantic-settings>=2",
+    "typer>=0.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "pytest-cov", "poethepoet>=0.24"]
+
+[project.scripts]
+market-tool = "src.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+markers = [
+    "unit: tests unitarios rápidos",
+    "integration: tests de integración (I/O, pipeline)",
+]
+addopts = "-ra"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+# Atajos tipo "npm run": poe start, poe test, poe extract, …
+[tool.poe.tasks]
+start = "python -m src.cli.main"
+test = "python -m src.cli.main test"
+pytest = "python -m pytest"
+extract = "python -m src.cli.main extract --input data/raw --output data/processed"
+export = "python -m src.cli.main export --input data/processed --output data/processed/curvas.xlsx"
+predict = "python -m src.cli.main predict --input data/processed --output data/processed/predict.json"

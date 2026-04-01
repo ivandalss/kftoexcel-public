@@ -1,0 +1,24 @@
+"""Ensamblado de dependencias (settings + servicios) para el CLI y tests."""
+
+from __future__ import annotations
+
+from src.application.export_service import ExportService
+from src.application.extract_service import ExtractService
+from src.application.prediction_service import PredictionService
+from src.config.settings import AppSettings, load_settings
+from src.infrastructure.excel_export import ExcelExporter
+from src.infrastructure.json_store import JsonCurveStore
+from src.infrastructure.processor import ImageToCurveProcessor
+
+
+def build_services(settings: AppSettings) -> tuple[ExtractService, ExportService, PredictionService]:
+    processor = ImageToCurveProcessor()
+    store = JsonCurveStore()
+    excel = ExcelExporter()
+    extract = ExtractService(processor=processor, store=store)
+    export = ExportService(store=store, excel=excel)
+    predict = PredictionService(store=store)
+    return extract, export, predict
+
+
+__all__ = ["AppSettings", "build_services", "load_settings"]

@@ -1,0 +1,13 @@
+---
+description: Convenciones del proyecto market-tool (Python CLI)
+globs: src/**/*.py,tests/**/*.py
+---
+
+# market-tool
+
+- Arquitectura: `domain` → `application` → `infrastructure` → `cli`. Sin hexagonal pesado.
+- Ver **`AGENTS.md`** en la raíz para mapa de carpetas y tabla “dónde extender”.
+- Stubs de visión en `ImageToCurveProcessor`; predicción en `PredictionService` + `src/analysis/` cuando toque.
+- Config: `AppSettings` (`pydantic-settings`), no globals.
+- Logging: `logging.getLogger(__name__)`, no `print` en servicios.
+- Tests: marcadores `unit` / `integration`; comando `market-tool test`.

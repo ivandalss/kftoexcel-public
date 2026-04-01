@@ -1,0 +1,170 @@
+"""CLI principal (Typer): extract, export, predict, test."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Optional
+
+import typer
+
+from src.cli.deps import build_services, load_settings
+from src.config.settings import AppSettings
+from src.logging_config import configure_logging
+
+app = typer.Typer(
+    name="market-tool",
+    help="Herramienta: imágenes de gráficos → JSON → Excel → predicción (stub).",
+    no_args_is_help=True,
+)
+
+
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parent.parent.parent
+
+
+@app.callback()
+def main_callback(
+    ctx: typer.Context,
+    log_level: Optional[str] = typer.Option(
+        None,
+        "--log-level",
+        help="Sobreescribe MARKET_TOOL_LOG_LEVEL (DEBUG, INFO, …).",
+    ),
+    log_format: Optional[str] = typer.Option(
+        None,
+        "--log-format",
+        help="text o json",
+    ),
+) -> None:
+    if ctx.invoked_subcommand == "test":
+        return
+    settings = load_settings()
+    if log_level:
+        settings = settings.model_copy(update={"log_level": log_level})
+    if log_format in ("text", "json"):
+        settings = settings.model_copy(update={"log_format": log_format})  # type: ignore[arg-type]
+    configure_logging(settings.log_level, settings.log_format)  # type: ignore[arg-type]
+    ctx.obj = ctx.obj or {}
+    ctx.obj["settings"] = settings
+
+
+@app.command("extract")
+def cmd_extract(
+    ctx: typer.Context,
+    input_path: Optional[Path] = typer.Option(
+        None,
+        "--input",
+        "-i",
+        help="Archivo imagen o directorio; por defecto data/raw",
+    ),
+    output_dir: Optional[Path] = typer.Option(
+        None,
+        "--output",
+        "-o",
+        help="Directorio para JSON; por defecto data/processed",
+    ),
+    pattern: str = typer.Option("*.png", "--pattern", help="Glob si input es directorio"),
+) -> None:
+    """Extrae curvas (stub) desde imágenes y guarda un JSON por archivo."""
+    settings: AppSettings = ctx.obj["settings"]
+    inp = input_path or settings.default_raw_dir
+    out = output_dir or settings.default_processed_dir
+    extract, _, _ = build_services(settings)
+    try:
+        written = extract.run(inp, out, pattern)
+    except (FileNotFoundError, ValueError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"OK: {len(written)} archivo(s) JSON en {out}")
+
+
+@app.command("export")
+def cmd_export(
+    ctx: typer.Context,
+    input_path: Path = typer.Option(
+        ...,
+        "--input",
+        "-i",
+        help="Directorio con *.curve.json o un .json",
+    ),
+    output_xlsx: Path = typer.Option(
+        ...,
+        "--output",
+        "-o",
+        help="Ruta del .xlsx de salida",
+    ),
+) -> None:
+    """Exporta curvas JSON a Excel."""
+    settings: AppSettings = ctx.obj["settings"]
+    _, export, _ = build_services(settings)
+    try:
+        export.run(input_path, output_xlsx)
+    except OSError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"OK: {output_xlsx}")
+
+
+@app.command("predict")
+def cmd_predict(
+    ctx: typer.Context,
+    input_dir: Path = typer.Option(
+        ...,
+        "--input",
+        "-i",
+        help="Directorio con JSON de curvas",
+    ),
+    output_json: Path = typer.Option(
+        ...,
+        "--output",
+        "-o",
+        help="Archivo JSON de resultado (stub)",
+    ),
+) -> None:
+    """Ejecuta el paso de predicción (stub) sobre los JSON del directorio."""
+    settings: AppSettings = ctx.obj["settings"]
+    _, _, predict = build_services(settings)
+    try:
+        predict.run(input_dir, output_json)
+    except OSError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"OK: {output_json}")
+
+
+@app.command("test")
+def cmd_test(
+    only: str = typer.Option(
+        "all",
+        "--only",
+        help="all | unit | integration",
+    ),
+) -> None:
+    """Ejecuta pytest (config en pyproject.toml). Para opciones avanzadas: python -m pytest …"""
+    import pytest
+
+    root = _repo_root()
+    if only not in ("all", "unit", "integration"):
+        typer.echo("--only debe ser all, unit o integration", err=True)
+        raise typer.Exit(2)
+    args: list[str] = [str(root / "tests")]
+    if only == "unit":
+        args = ["-m", "unit", str(root / "tests")]
+    elif only == "integration":
+        args = ["-m", "integration", str(root / "tests")]
+    prev = os.getcwd()
+    os.chdir(root)
+    try:
+        code = pytest.main(args)
+    finally:
+        os.chdir(prev)
+    raise typer.Exit(code)
+
+
+def main() -> None:
+    app(obj={})
+
+
+if __name__ == "__main__":
+    main()

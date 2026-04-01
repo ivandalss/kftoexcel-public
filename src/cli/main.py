@@ -6,10 +6,13 @@ import os
 from pathlib import Path
 from typing import Optional
 
+import httpx
 import typer
 
+from src.application.phone_scrape_service import PhoneScrapeService
 from src.cli.deps import build_services, load_settings
 from src.config.settings import AppSettings
+from src.infrastructure.mercadolibre_scraper import MercadoLibrePhoneScraper
 from src.logging_config import configure_logging
 
 app = typer.Typer(
@@ -104,6 +107,59 @@ def cmd_export(
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     typer.echo(f"OK: {output_xlsx}")
+
+
+@app.command("scrape-phones")
+def cmd_scrape_phones(
+    ctx: typer.Context,
+    output: Path = typer.Option(
+        Path("data/processed/ml_celulares.json"),
+        "--output",
+        "-o",
+        help="Archivo JSON de salida",
+    ),
+    site: Optional[str] = typer.Option(
+        None,
+        "--site",
+        "-s",
+        help="Site ID ML (mla, mlb, mlm, ...); por defecto MARKET_TOOL_MERCADOLIBRE_SITE_ID",
+    ),
+    category: Optional[str] = typer.Option(
+        None,
+        "--category",
+        "-c",
+        help="Slug de categoría en listado; por defecto celulares-smartphones",
+    ),
+    limit: int = typer.Option(
+        20,
+        "--limit",
+        "-n",
+        min=1,
+        max=100,
+        help="Cantidad máxima de publicaciones",
+    ),
+) -> None:
+    """Descarga precios de celulares desde un listado de MercadoLibre (HTML; puede fallar si cambia el sitio)."""
+    settings: AppSettings = ctx.obj["settings"]
+    scraper = MercadoLibrePhoneScraper(timeout_seconds=settings.http_timeout_seconds)
+    service = PhoneScrapeService(settings, scraper)
+    try:
+        items = service.run(
+            output,
+            site_id=site,
+            category_slug=category,
+            limit=limit,
+        )
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from e
+    except httpx.HTTPError as e:
+        typer.echo(f"Error HTTP: {e}", err=True)
+        raise typer.Exit(1) from e
+    except OSError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"OK: {len(items)} publicaciones en {output}")
 
 
 @app.command("predict")

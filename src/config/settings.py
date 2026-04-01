@@ -36,6 +36,20 @@ class AppSettings(BaseSettings):
         description="Directorio por defecto para JSON y artefactos generados.",
     )
 
+    mercadolibre_site_id: str = Field(
+        default="mla",
+        description="Sitio MercadoLibre (mla, mlb, mlm, ...). Ver listado en infrastructure/mercadolibre_scraper.",
+    )
+    mercadolibre_category_slug: str = Field(
+        default="celulares-smartphones",
+        description="Slug de categoría en listado (p. ej. celulares-smartphones).",
+    )
+    http_timeout_seconds: float = Field(
+        default=30.0,
+        ge=1.0,
+        description="Timeout HTTP para scraping (segundos).",
+    )
+
 
 def load_settings() -> AppSettings:
     """Carga y valida settings (falla con error de Pydantic si algo no cierra)."""

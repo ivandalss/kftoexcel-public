@@ -312,9 +312,11 @@ class KingfisherAnalyzer:
     def _ocr_current_price(
         self, img: NDArray[np.uint8], content: ChartRegion, green_x: int,
     ) -> float:
-        """Lee el precio actual (label justo encima de la linea verde)."""
-        # El precio esta ~20-55px debajo del top del content, centrado en green_x.
-        # Para diferentes resoluciones, el offset puede variar.
+        """Lee el precio actual (label justo encima de la linea verde).
+
+        Prueba multiples umbrales de binarizacion para manejar labels
+        con distinto brillo/contraste.
+        """
         h = content.height
         y1 = content.y1 + max(20, int(h * 0.04))
         y2 = content.y1 + max(60, int(h * 0.09))
@@ -323,32 +325,42 @@ class KingfisherAnalyzer:
         x2 = min(img.shape[1], green_x + half_w)
 
         region = img[y1:y2, x1:x2]
-        text = self._ocr_text(region, config="--psm 7 -c tessedit_char_whitelist=0123456789.")
-        logger.debug("Current price OCR raw: %r", text)
+        ocr_cfg = "--psm 7 -c tessedit_char_whitelist=0123456789."
 
-        val = _parse_number(text)
-        if val is not None and val > 100:
-            val = self._fix_missing_decimal(val)
-            return val
+        candidates: list[float] = []
 
-        # Fallback 1: sin preprocesado (el threshold puede matar texto dim)
+        # Multi-threshold: probar varios umbrales y escalas
+        for thresh in (70, 80, 85, 90, 100):
+            for scale in (_OCR_SCALE, 2.0):
+                binary = _preprocess_for_ocr(region, thresh=thresh, scale=scale)
+                try:
+                    text = self._ocr.image_to_string(binary, config=ocr_cfg).strip()
+                except Exception:
+                    continue
+                val = _parse_number(text)
+                if val is not None and val > 100:
+                    fixed = self._fix_missing_decimal(val)
+                    if 10_000 < fixed < 200_000:
+                        logger.debug("Price OCR (thresh=%d,scale=%.0f): %r -> %.1f", thresh, scale, text, fixed)
+                        return fixed
+                    candidates.append(fixed)
+
+        # Fallback: sin preprocesado
         try:
-            text_raw = self._ocr.image_to_string(
-                region, config="--psm 7 -c tessedit_char_whitelist=0123456789.",
-            ).strip()
+            text_raw = self._ocr.image_to_string(region, config=ocr_cfg).strip()
+            val_raw = _parse_number(text_raw)
+            if val_raw is not None and val_raw > 100:
+                fixed = self._fix_missing_decimal(val_raw)
+                if 10_000 < fixed < 200_000:
+                    return fixed
+                candidates.append(fixed)
         except Exception:
-            text_raw = ""
-        val_raw = _parse_number(text_raw)
-        if val_raw is not None and val_raw > 100:
-            return self._fix_missing_decimal(val_raw)
+            pass
 
-        # Fallback 2: OCR mas permisivo
-        text2 = self._ocr_text(region, config="--psm 7")
-        nums = re.findall(r"[\d]+[.]?[\d]*", text2)
-        for n in nums:
-            v = _parse_number(n)
-            if v is not None and v > 100:
-                return self._fix_missing_decimal(v)
+        # Usar el mejor candidato si existe
+        good = [c for c in candidates if 10_000 < c < 200_000]
+        if good:
+            return good[0]
 
         logger.warning("No se pudo leer el precio actual por OCR")
         return float("nan")
@@ -360,6 +372,7 @@ class KingfisherAnalyzer:
         Casos:
           - 689018 -> 68901.8  (decimal perdido, valor 10x demasiado grande)
           - 7044.1 -> 70441    (digito perdido, valor 10x demasiado chico)
+          - 486    -> 48600?   (3 digitos: demasiado ambiguo, no corregir)
         Rango esperado BTC: ~20_000 - 200_000.
         """
         if val > 200_000:
@@ -408,9 +421,14 @@ class KingfisherAnalyzer:
         # Extraer todos los tokens numericos del texto.
         # OCR a veces pierde el punto decimal ("45658.0" -> "456580").
         # Usar anchor_val para detectar y corregir este caso.
+        # Si anchor_val es malo (<1000, OCR parcial), usar bounds por defecto BTC.
         num_tokens = re.findall(r"[\d]+[.]?[\d]*", raw_text)
-        lo_bound = anchor_val * 0.3 if anchor_val > 0 else 1_000
-        hi_bound = anchor_val * 2.5 if anchor_val > 0 else 200_000
+        if anchor_val > 1_000:
+            lo_bound = anchor_val * 0.3
+            hi_bound = anchor_val * 2.5
+        else:
+            lo_bound = 20_000.0
+            hi_bound = 200_000.0
         values: list[float] = []
         for tok in num_tokens:
             v = _parse_number(tok)

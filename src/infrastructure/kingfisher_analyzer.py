@@ -10,6 +10,7 @@ Funcionamiento:
 from __future__ import annotations
 
 import logging
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -232,7 +233,56 @@ class KingfisherAnalyzer:
             )
 
         # 10. Extraer metricas
-        return self._build_result(filename, datetime_str, current_price, short_vals, long_vals)
+        result = self._build_result(filename, datetime_str, current_price, short_vals, long_vals)
+
+        # 11. Sanity: current_price debe estar entre Pshort12_5 y Plong12_5.
+        #     Si no, la lectura del precio fue incorrecta; derivar del eje X.
+        if (
+            not math.isnan(result.pshort12_5)
+            and not math.isnan(result.plong12_5)
+            and (result.current_price > result.plong12_5
+                 or result.current_price < result.pshort12_5)
+        ):
+            derived = x_mapping.pixel_to_value(green_x)
+            logger.warning(
+                "Price sanity fail: %.1f not in [%.1f, %.1f]; "
+                "derived from X-axis: %.1f",
+                current_price, result.pshort12_5, result.plong12_5, derived,
+            )
+            # Verificar con el mapping actual
+            if result.pshort12_5 <= derived <= result.plong12_5:
+                result = self._build_result(
+                    filename, datetime_str, derived, short_vals, long_vals,
+                )
+                logger.info("  Price retry OK (X-axis derived): %.1f", derived)
+            else:
+                # Reconstruir eje X sin anchor y reintentar
+                x_mapping2 = self._build_x_axis_mapping(
+                    img, content, chart, green_x, 0.0,
+                )
+                derived2 = x_mapping2.pixel_to_value(green_x)
+                short_vals2 = [
+                    (x_mapping2.pixel_to_value(px), y_mapping.pixel_to_value(py))
+                    for px, py in short_px
+                ]
+                long_vals2 = [
+                    (x_mapping2.pixel_to_value(px), y_mapping.pixel_to_value(py))
+                    for px, py in long_px
+                ]
+                result2 = self._build_result(
+                    filename, datetime_str, derived2, short_vals2, long_vals2,
+                )
+                if (result2.pshort12_5 <= result2.current_price <= result2.plong12_5):
+                    result = result2
+                    logger.info(
+                        "  Price retry OK (no-anchor rebuild): %.1f", derived2,
+                    )
+                else:
+                    logger.warning(
+                        "  Price retry failed; keeping original %.1f", current_price,
+                    )
+
+        return result
 
     # ------------------------------------------------------------------
     # Region detection

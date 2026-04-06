@@ -19,6 +19,7 @@ dependencies = [
     "poethepoet>=0.24",
     "httpx>=0.27",
     "beautifulsoup4>=4.12",
+    "pytesseract>=0.3.10",
 ]
 
 [project.optional-dependencies]
@@ -52,3 +53,4 @@ extract = "python -m src.cli.main extract --input data/raw --output data/process
 export = "python -m src.cli.main export --input data/processed --output data/processed/curvas.xlsx"
 predict = "python -m src.cli.main predict --input data/processed --output data/processed/predict.json"
 scrape-phones = "python -m src.cli.main scrape-phones --output data/processed/ml_celulares.json"
+analyze = "python -m src.cli.main analyze --input data/raw --output data/processed/kingfisher.xlsx"

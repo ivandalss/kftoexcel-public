@@ -21,3 +21,22 @@ class MarketCurve:
     name: str
     points: list[MarketPoint]
     metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class KingfisherResult:
+    """Resultado del análisis de un screenshot de Kingfisher (liquidation heatmap)."""
+
+    filename: str
+    datetime: str
+    short_cum_max: float
+    long_cum_max: float
+    pshort100: float
+    pshort50: float
+    pshort25: float
+    pshort12_5: float
+    current_price: float
+    plong12_5: float
+    plong25: float
+    plong50: float
+    plong100: float

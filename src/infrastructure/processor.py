@@ -47,7 +47,7 @@ class ImageToCurveProcessor:
     Convierte una imagen de gráfico en un ``MarketCurve``.
 
     La detección de ejes y de la curva está encapsulada en métodos placeholder;
-    el paso píxel → valor de mercado es inyectable mediante ``pixel_to_market``.
+    el paso pixel -> valor de mercado es inyectable mediante ``pixel_to_market``.
     """
 
     def __init__(

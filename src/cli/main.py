@@ -10,14 +10,14 @@ import httpx
 import typer
 
 from src.application.phone_scrape_service import PhoneScrapeService
-from src.cli.deps import build_services, load_settings
+from src.cli.deps import build_analyze_service, build_services, load_settings
 from src.config.settings import AppSettings
 from src.infrastructure.mercadolibre_scraper import MercadoLibrePhoneScraper
 from src.logging_config import configure_logging
 
 app = typer.Typer(
     name="market-tool",
-    help="Herramienta: imágenes de gráficos → JSON → Excel → predicción (stub).",
+    help="Herramienta: imagenes de graficos -> JSON -> Excel -> prediccion (stub).",
     no_args_is_help=True,
 )
 
@@ -32,7 +32,7 @@ def main_callback(
     log_level: Optional[str] = typer.Option(
         None,
         "--log-level",
-        help="Sobreescribe MARKET_TOOL_LOG_LEVEL (DEBUG, INFO, …).",
+        help="Sobreescribe MARKET_TOOL_LOG_LEVEL (DEBUG, INFO, ...).",
     ),
     log_format: Optional[str] = typer.Option(
         None,
@@ -162,6 +162,41 @@ def cmd_scrape_phones(
     typer.echo(f"OK: {len(items)} publicaciones en {output}")
 
 
+@app.command("analyze")
+def cmd_analyze(
+    ctx: typer.Context,
+    input_path: Path = typer.Option(
+        Path("data/raw"),
+        "--input",
+        "-i",
+        help="Carpeta con screenshots de Kingfisher (o un archivo)",
+    ),
+    output_xlsx: Path = typer.Option(
+        Path("data/processed/kingfisher.xlsx"),
+        "--output",
+        "-o",
+        help="Ruta del .xlsx de salida",
+    ),
+    pattern: str = typer.Option("*", "--pattern", help="Glob para filtrar archivos"),
+    tesseract_cmd: Optional[str] = typer.Option(
+        None,
+        "--tesseract-cmd",
+        help="Ruta al binario de Tesseract si no esta en PATH",
+    ),
+) -> None:
+    """Analiza screenshots de Kingfisher y exporta metricas de liquidacion a Excel."""
+    service = build_analyze_service(tesseract_cmd=tesseract_cmd)
+    try:
+        results = service.run(input_path, output_xlsx, pattern)
+    except FileNotFoundError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    except ImportError as e:
+        typer.echo(f"Dependencia faltante: {e}", err=True)
+        raise typer.Exit(1) from e
+    typer.echo(f"OK: {len(results)} imagen(es) procesadas -> {output_xlsx}")
+
+
 @app.command("predict")
 def cmd_predict(
     ctx: typer.Context,
@@ -197,7 +232,7 @@ def cmd_test(
         help="all | unit | integration",
     ),
 ) -> None:
-    """Ejecuta pytest (config en pyproject.toml). Para opciones avanzadas: python -m pytest …"""
+    """Ejecuta pytest (config en pyproject.toml). Para opciones avanzadas: python -m pytest ..."""
     import pytest
 
     root = _repo_root()

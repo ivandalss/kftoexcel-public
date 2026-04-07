@@ -26,6 +26,7 @@ class AnalyzeService:
         input_path: Path,
         output_xlsx: Path,
         pattern: str = "*",
+        debug_dir: str | None = None,
     ) -> list[KingfisherResult]:
         """
         Analiza todas las imagenes en ``input_path`` y escribe el Excel en ``output_xlsx``.
@@ -45,7 +46,7 @@ class AnalyzeService:
         for idx, img_path in enumerate(image_paths, 1):
             logger.info("[%d/%d] %s", idx, len(image_paths), img_path.name)
             try:
-                result = self._analyzer.analyze(str(img_path))
+                result = self._analyzer.analyze(str(img_path), debug_dir=debug_dir)
                 results.append(result)
             except Exception as exc:
                 logger.error("Error procesando %s: %s", img_path.name, exc)

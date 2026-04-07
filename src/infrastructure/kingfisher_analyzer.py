@@ -157,7 +157,7 @@ class KingfisherAnalyzer:
     # Public API
     # ------------------------------------------------------------------
 
-    def analyze(self, image_path: str) -> KingfisherResult:
+    def analyze(self, image_path: str, debug_dir: str | None = None) -> KingfisherResult:
         """Analiza un screenshot de Kingfisher y devuelve las metricas."""
         logger.info("Analizando: %s", image_path)
         img = cv2.imread(image_path)
@@ -289,7 +289,87 @@ class KingfisherAnalyzer:
                         "  Price retry failed; keeping original %.1f", current_price,
                     )
 
+        # 12. Debug: guardar imagen anotada con todos los puntos de curva
+        if debug_dir is not None:
+            self._save_debug_image(
+                img, filename, debug_dir,
+                chart, green_x,
+                short_px, long_px,
+                x_mapping, y_mapping,
+                result,
+            )
+
         return result
+
+    # ------------------------------------------------------------------
+    # Debug image
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _save_debug_image(
+        img: NDArray[np.uint8],
+        filename: str,
+        debug_dir: str,
+        chart: ChartRegion,
+        green_x: int,
+        short_px: list[tuple[int, int]],
+        long_px: list[tuple[int, int]],
+        x_mapping: AxisMapping,
+        y_mapping: AxisMapping,
+        result: KingfisherResult,
+    ) -> None:
+        """Genera imagen debug con los puntos de curva anotados."""
+        out_dir = Path(debug_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        canvas = img.copy()
+
+        # Linea verde (precio actual)
+        cv2.line(canvas, (green_x, chart.y1), (green_x, chart.y2), (0, 255, 0), 1)
+
+        # Puntos short (magenta)
+        for px, py in short_px:
+            cv2.circle(canvas, (px, py), 2, (255, 0, 255), -1)
+
+        # Puntos long (cyan)
+        for px, py in long_px:
+            cv2.circle(canvas, (px, py), 2, (255, 255, 0), -1)
+
+        # Puntos metrica: buscar pixel X correspondiente a cada precio
+        # usando mapping inverso (valor -> pixel)
+        metric_items = [
+            ("Ps100", result.pshort100, (0, 0, 255)),
+            ("Ps50", result.pshort50, (0, 80, 255)),
+            ("Ps25", result.pshort25, (0, 140, 255)),
+            ("Ps12", result.pshort12_5, (0, 200, 255)),
+            ("Price", result.current_price, (0, 255, 0)),
+            ("Pl12", result.plong12_5, (255, 200, 0)),
+            ("Pl25", result.plong25, (255, 140, 0)),
+            ("Pl50", result.plong50, (255, 80, 0)),
+            ("Pl100", result.plong100, (255, 0, 0)),
+        ]
+
+        x_pixels = np.array(x_mapping.pixels, dtype=float)
+        x_values = np.array(x_mapping.values, dtype=float)
+
+        for label, val, color in metric_items:
+            if math.isnan(val):
+                continue
+            # Interpolar valor -> pixel
+            px_x = int(np.interp(val, x_values, x_pixels))
+            # Linea vertical punteada
+            for yy in range(chart.y1, chart.y2, 6):
+                cv2.line(canvas, (px_x, yy), (px_x, min(yy + 3, chart.y2)), color, 1)
+            # Label
+            cv2.putText(
+                canvas, f"{label} {val:.0f}",
+                (px_x - 30, chart.y1 - 5),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.35, color, 1, cv2.LINE_AA,
+            )
+
+        out_path = out_dir / f"debug_{Path(filename).stem}.png"
+        cv2.imwrite(str(out_path), canvas)
+        logger.debug("Debug image: %s", out_path)
 
     # ------------------------------------------------------------------
     # Region detection

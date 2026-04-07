@@ -183,11 +183,19 @@ def cmd_analyze(
         "--tesseract-cmd",
         help="Ruta al binario de Tesseract si no esta en PATH",
     ),
+    debug_dir: Optional[Path] = typer.Option(
+        None,
+        "--debug-dir",
+        help="Carpeta para guardar imagenes debug con puntos de curva anotados",
+    ),
 ) -> None:
     """Analiza screenshots de Kingfisher y exporta metricas de liquidacion a Excel."""
     service = build_analyze_service(tesseract_cmd=tesseract_cmd)
     try:
-        results = service.run(input_path, output_xlsx, pattern)
+        results = service.run(
+            input_path, output_xlsx, pattern,
+            debug_dir=str(debug_dir) if debug_dir else None,
+        )
     except FileNotFoundError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e

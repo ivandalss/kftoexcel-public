@@ -350,12 +350,19 @@ class KingfisherAnalyzer:
         text = self._ocr_text(header, config="--psm 7")
         logger.debug("Header OCR raw: %r", text)
 
-        m = re.search(r"(\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d{2})", text)
+        # Normalizar artefactos OCR comunes en el separador hora:minuto
+        text_clean = text.replace("\u00b0", ":").replace("░", ":").replace("—", "-")
+
+        m = re.search(r"(\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d{2})", text_clean)
         if m:
             return m.group(1)
-        m = re.search(r"(\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2})", text)
+        m = re.search(r"(\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2})", text_clean)
         if m:
             return m.group(1)
+        # Ultimo intento: OCR lee "-" o "." en vez de ":"
+        m = re.search(r"(\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2})[-.](\d{2})", text_clean)
+        if m:
+            return f"{m.group(1)}:{m.group(2)}"
         logger.warning("No se pudo parsear datetime del header: %r", text)
         return text
 
@@ -633,6 +640,7 @@ class KingfisherAnalyzer:
         strip = img[chart.y1:chart.y2, strip_x1:strip_x2]
 
         best_reliable: list[tuple[int, float]] = []
+        best_all: list[tuple[int, float]] = []
 
         for thresh in (70, 80, 90):
             binary = _preprocess_for_ocr(strip, thresh=thresh, scale=_AXIS_OCR_SCALE)
@@ -644,26 +652,43 @@ class KingfisherAnalyzer:
                 continue
 
             reliable: list[tuple[int, float]] = []
+            all_ticks: list[tuple[int, float]] = []
             for i, txt in enumerate(data["text"]):
                 txt = txt.strip()
                 if not txt:
                     continue
                 val = _parse_number(txt)
-                if val is not None and 50 <= val < 1000:
-                    cy = (data["top"][i] + data["height"][i] / 2) / _AXIS_OCR_SCALE
-                    pixel_y = chart.y1 + int(cy)
+                if val is None or val <= 0:
+                    continue
+                cy = (data["top"][i] + data["height"][i] / 2) / _AXIS_OCR_SCALE
+                pixel_y = chart.y1 + int(cy)
+                if 50 <= val < 1000:
                     reliable.append((pixel_y, val))
+                # Rango amplio: aceptar tambien valores con sufijo k (1000-10000)
+                # y valores limpios como 500, 1000, 1500, etc.
+                if 50 <= val <= 10_000:
+                    all_ticks.append((pixel_y, val))
 
             if len(reliable) > len(best_reliable):
                 best_reliable = reliable
+            if len(all_ticks) > len(best_all):
+                best_all = all_ticks
 
         best_reliable.sort(key=lambda t: t[0])
+        best_all.sort(key=lambda t: t[0])
 
         ticks = self._reconstruct_y_axis(best_reliable, chart)
 
         if ticks and len(ticks) >= 2:
-            logger.debug("Y-axis ticks: %s", [(t.pixel, t.value) for t in ticks])
+            logger.debug("Y-axis ticks (reliable): %s", [(t.pixel, t.value) for t in ticks])
             return AxisMapping(ticks=ticks)
+
+        # Fallback: usar rango amplio (incluye valores con sufijo k)
+        if len(best_all) >= 2:
+            ticks = self._reconstruct_y_axis(best_all, chart)
+            if ticks and len(ticks) >= 2:
+                logger.debug("Y-axis ticks (wide range): %s", [(t.pixel, t.value) for t in ticks])
+                return AxisMapping(ticks=ticks)
 
         logger.warning("Solo %d ticks confiables en eje Y; usando fallback", len(best_reliable))
         return self._fallback_y_mapping(chart)

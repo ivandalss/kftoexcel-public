@@ -201,14 +201,21 @@ class KingfisherAnalyzer:
         logger.info("  short: %d pts, long: %d pts", len(short_px), len(long_px))
 
         # 8. Convertir pixels -> valores
+        #    Agregar punto sintetico (current_price, 0) en cada curva:
+        #    en el precio actual las liquidaciones acumuladas son 0.
         short_vals = [
             (x_mapping.pixel_to_value(px), y_mapping.pixel_to_value(py))
             for px, py in short_px
         ]
+        if short_vals:
+            short_vals.append((current_price, 0.0))
+
         long_vals = [
             (x_mapping.pixel_to_value(px), y_mapping.pixel_to_value(py))
             for px, py in long_px
         ]
+        if long_vals:
+            long_vals.insert(0, (current_price, 0.0))
 
         # 9. Debug: verificar puntos extremos de las curvas
         #    Plong100 = ultimo punto del long fill (rightmost)
